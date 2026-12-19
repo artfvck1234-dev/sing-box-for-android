@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import io.nekohasekai.sfa.database.Settings
 
 private val DarkColorScheme =
     darkColorScheme(
@@ -76,7 +77,16 @@ fun Theme(
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val accent = when (Settings.appThemeMode) {
+        "blue" -> Color(0xFF5794FF)
+        "emerald" -> Color(0xFF45C6A0)
+        "rose" -> Color(0xFFFF7195)
+        else -> Color(0xFF9A82FF)
+    }
+    val colorScheme = (if (darkTheme) DarkColorScheme else LightColorScheme).copy(
+        primary = accent,
+        secondary = accent.copy(alpha = 0.82f),
+    )
 
     val view = LocalView.current
     if (!view.isInEditMode) {
