@@ -1,0 +1,135 @@
+name: Build LikiVpn Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - dev
+    paths:
+      - ".github/workflows/build-android.yml"
+      - "app/**"
+      - "version.properties"
+      - "gradle/**"
+      - "gradlew"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: likivpn-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and verify Android APKs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout Android client
+        uses: actions/checkout@v4
+        with:
+          path: sing-box-for-android
+
+      - name: Read Go version
+        id: versions
+        shell: bash
+        run: |
+          GO_VERSION="$(sed -n 's/^GO_VERSION=//p' sing-box-for-android/version.properties | sed 's/^go//')"
+          test -n "$GO_VERSION"
+          echo "go-version=$GO_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ steps.versions.outputs.go-version }}
+          cache: false
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK and NDK
+        shell: bash
+        run: |
+          sdkmanager --install "platforms;android-37" "platform-tools" "ndk;28.0.13004108"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.0.13004108" >> "$GITHUB_ENV"
+
+      - name: Install Kotlin compiler
+        shell: bash
+        run: |
+          KOTLIN_VERSION=2.2.21
+          ARCHIVE="$RUNNER_TEMP/kotlin-compiler.zip"
+          curl --fail --location --retry 3 \
+            "https://github.com/JetBrains/kotlin/releases/download/v${KOTLIN_VERSION}/kotlin-compiler-${KOTLIN_VERSION}.zip" \
+            --output "$ARCHIVE"
+          mkdir -p "$RUNNER_TEMP/kotlin"
+          unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/kotlin"
+          echo "$RUNNER_TEMP/kotlin/kotlinc/bin" >> "$GITHUB_PATH"
+          echo "KOTLIN_HOME=$RUNNER_TEMP/kotlin/kotlinc" >> "$GITHUB_ENV"
+          kotlinc -version
+
+      - name: Checkout sing-box engine
+        uses: actions/checkout@v4
+        with:
+          repository: SagerNet/sing-box
+          ref: a7aa70b7c2ea0ad6e0d09740db2828aa141d2fdf
+          path: sing-box
+          fetch-depth: 0
+
+      - name: Build native Android libraries
+        working-directory: sing-box
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.0.13004108
+        run: |
+          go version
+          kotlinc -version
+          make lib_android
+          for aar in ../sing-box-for-android/app/libs/libbox.aar ../sing-box-for-android/app/libs/libbox-legacy.aar; do
+            test -s "$aar"
+            unzip -t "$aar" >/dev/null
+            for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+              unzip -Z1 "$aar" | grep -Fxq "jni/$abi/libbox.so"
+            done
+          done
+
+      - name: Build debug APK variants
+        working-directory: sing-box-for-android
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.0.13004108
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace :app:assembleOtherDebug :app:assembleOtherLegacyDebug
+
+      - name: Verify APKs
+        working-directory: sing-box-for-android
+        shell: bash
+        run: |
+          mapfile -t APKS < <(find app/build/outputs/apk -type f -name '*.apk' | sort)
+          test "${#APKS[@]}" -ge 2
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          for apk in "${APKS[@]}"; do
+            unzip -t "$apk" >/dev/null
+            "$APKSIGNER" verify "$apk"
+            unzip -Z1 "$apk" | grep -Fxq 'lib/arm64-v8a/libbox.so'
+          done
+
+      - name: Upload installable debug APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: LikiVpn-debug-apks
+          path: sing-box-for-android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 30
