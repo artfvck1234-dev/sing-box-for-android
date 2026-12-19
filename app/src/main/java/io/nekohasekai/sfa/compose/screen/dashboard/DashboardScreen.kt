@@ -1,5 +1,7 @@
 package io.nekohasekai.sfa.compose.screen.dashboard
 
+import android.app.Activity
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +15,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.getValue as runtimeGetValue
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,6 +51,9 @@ import io.nekohasekai.sfa.compose.navigation.NewProfileArgs
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import io.nekohasekai.sfa.compose.topbar.OverrideTopBar
 import io.nekohasekai.sfa.constant.Status
+import io.nekohasekai.sfa.database.Settings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import io.nekohasekai.sfa.utils.RemoteControlManager
 import kotlinx.coroutines.launch
 
@@ -56,12 +68,14 @@ fun DashboardScreen(
     onOpenNewProfile: (NewProfileArgs) -> Unit = {},
     viewModel: DashboardViewModel = viewModel(),
 ) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val remoteServer by RemoteControlManager.remoteServer.collectAsState()
     val remoteConnected by RemoteControlManager.isConnected.collectAsState()
     val isRemote = remoteServer != null
     val remoteServers by rememberRemoteServers()
     var showOthersMenu by remember { mutableStateOf(false) }
+    var snowEnabled by remember { mutableStateOf(Settings.snowEffectEnabled) }
 
     OverrideTopBar {
         TopAppBar(
@@ -92,6 +106,27 @@ fun DashboardScreen(
                                 viewModel.toggleCardSettingsDialog()
                             },
                         )
+                        DropdownMenuItem(
+                            text = { Text(if (snowEnabled) "Снег: включён" else "Снег: выключен") },
+                            onClick = {
+                                snowEnabled = !snowEnabled
+                                val enabled = snowEnabled
+                                scope.launch(Dispatchers.IO) { Settings.snowEffectEnabled = enabled }
+                                showOthersMenu = false
+                            },
+                        )
+                        listOf("violet" to "Фиолетовая", "blue" to "Синяя", "emerald" to "Изумрудная", "rose" to "Розовая").forEach { (mode, label) ->
+                            DropdownMenuItem(
+                                text = { Text("Тема: $label") },
+                                onClick = {
+                                    showOthersMenu = false
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { Settings.appThemeMode = mode }
+                                        (context as? Activity)?.recreate()
+                                    }
+                                },
+                            )
+                        }
                         RemoteControlMenuItems(
                             servers = remoteServers,
                             onAction = { showOthersMenu = false },
@@ -104,8 +139,6 @@ fun DashboardScreen(
 
     val sheetState = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-
     // Show dashboard settings bottom sheet
     if (uiState.showCardSettingsDialog) {
         DashboardSettingsBottomSheet(
@@ -257,6 +290,35 @@ fun DashboardScreen(
                     }
                 }
             }
+        }
+        if (snowEnabled) {
+            SnowfallOverlay()
+        }
+    }
+}
+
+/**
+ * Lightweight decorative snowfall. It draws above the dashboard without intercepting touches.
+ */
+@Composable
+private fun SnowfallOverlay() {
+    val transition = rememberInfiniteTransition(label = "snowfall")
+    val fall by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(animation = tween(durationMillis = 9000)),
+        label = "snowfall-progress",
+    )
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        repeat(42) { index ->
+            val x = size.width * (((index * 37) % 100) / 100f)
+            val y = size.height * ((((index * 53) % 100) / 100f + fall) % 1f)
+            val radius = 1.2f + (index % 4) * 0.55f
+            drawCircle(
+                color = Color.White.copy(alpha = 0.32f + (index % 3) * 0.12f),
+                radius = radius,
+                center = Offset(x, y),
+            )
         }
     }
 }
