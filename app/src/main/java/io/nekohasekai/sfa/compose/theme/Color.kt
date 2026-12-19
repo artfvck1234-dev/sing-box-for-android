@@ -2,13 +2,13 @@ package io.nekohasekai.sfa.compose.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Primary colors from existing app
-val SingBoxPrimary = Color(0xFFD81B60)
-val SingBoxPrimaryDark = Color(0xFFA00037)
-val SingBoxPrimaryLight = Color(0xFFFF5C8D)
+// LikiVpn visual identity: deep navy surfaces with a clear electric-blue accent.
+val SingBoxPrimary = Color(0xFF5794FF)
+val SingBoxPrimaryDark = Color(0xFF2868D8)
+val SingBoxPrimaryLight = Color(0xFF91B9FF)
 
 // Log colors
-val LogBlue = Color(0xFF3498DB)
+val LogBlue = Color(0xFF65B8FF)
 
 // Material You seed color
-val SeedColor = Color(0xFFD81B60)
+val SeedColor = Color(0xFF5794FF)
