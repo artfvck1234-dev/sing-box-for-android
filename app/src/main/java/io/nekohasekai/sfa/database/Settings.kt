@@ -114,6 +114,8 @@ object Settings {
     var powerReportEnabled by dataStore.boolean(SettingsKey.POWER_REPORT_ENABLED) { false }
 
     var dashboardItemOrder by dataStore.string(SettingsKey.DASHBOARD_ITEM_ORDER) { "" }
+    var appThemeMode by dataStore.string(SettingsKey.APP_THEME_MODE) { "violet" }
+    var snowEffectEnabled by dataStore.boolean(SettingsKey.SNOW_EFFECT_ENABLED) { false }
     var dashboardDisabledItems by dataStore.stringSet(SettingsKey.DASHBOARD_DISABLED_ITEMS) { emptySet() }
 
     var activeRemoteServerId by dataStore.long(SettingsKey.ACTIVE_REMOTE_SERVER_ID) { 0L }
