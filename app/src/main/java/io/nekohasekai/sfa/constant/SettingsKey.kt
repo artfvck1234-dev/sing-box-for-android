@@ -42,6 +42,8 @@ object SettingsKey {
 
     // dashboard
     const val DASHBOARD_ITEM_ORDER = "dashboard_item_order"
+    const val APP_THEME_MODE = "app_theme_mode"
+    const val SNOW_EFFECT_ENABLED = "snow_effect_enabled"
     const val DASHBOARD_DISABLED_ITEMS = "dashboard_disabled_items"
 
     // Remote Control
